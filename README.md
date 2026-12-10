@@ -28,4 +28,7 @@ this repo or the installer, so fan art stays on your PC.
   required. Arms use `shoulder_*`, `elbow_*` and `hand_*`. Legs use `hip_*`, `knee_*` and `foot_*`. Hair uses `tail`, `lock_left` and `lock_right`.
 - Only have one finished picture? Cut it out to a transparent `body.png` and use `"mode": "whole"` with just the `ground`, `hip`
   and `neck` pivots. She then moves as one piece (lean, sway, bob, breathing, squash, jumps, twirls, screen hops), and prop-based actions are skipped.
+- Whole-picture extras in `rig.json`: `"bend": { "tail": { "root": [x, y], "length": 360, "amount": 14, "behind": true } }` makes a separate
+  `tail.png` layer (a ponytail, for example) flow with movement and wind. `"blink": [{ "x", "y", "rx", "ry", "skin", "lash" }]` paints blinking,
+  sleeping and happy eyes over the open eyes of the picture.
 - Set `"debug": true` to see the pivots as red dots while you line them up, then set it back to false.
