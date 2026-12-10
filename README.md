@@ -31,4 +31,8 @@ this repo or the installer, so fan art stays on your PC.
 - Whole-picture extras in `rig.json`: `"bend": { "tail": { "root": [x, y], "length": 360, "amount": 14, "behind": true } }` makes a separate
   `tail.png` layer (a ponytail, for example) flow with movement and wind. `"blink": [{ "x", "y", "rx", "ry", "skin", "lash" }]` paints blinking,
   sleeping and happy eyes over the open eyes of the picture.
+- Sprite sheets (smoothest, best quality): use `"mode": "sprite"` with one PNG strip per animation, frames side by side, all the same size.
+  `rig.json` gives `"frame": [w, h]`, `"ground": [x, y]` (feet inside a frame), `"figure"` (figure height in frame pixels), `height`, and
+  `"anims": { "idle": { "frames": 32, "fps": 10 }, ... }`. Animations used: `idle` (required), `walk`, `wave`, `fan`, `happy`, `sleep`,
+  `held` and `air`. Every other action maps to one of these, walking speeds up when she runs, and changes crossfade.
 - Set `"debug": true` to see the pivots as red dots while you line them up, then set it back to false.

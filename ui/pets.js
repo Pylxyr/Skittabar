@@ -608,6 +608,7 @@ async function loadArt() {
   if (!r) return;
   try {
     const [text, names] = r, rig = JSON.parse(text), piv = rig.pivots || {};
+    if (rig.mode === 'sprite') return await loadSprites(rig, names);
     for (const k of ['ground', 'hip', 'neck']) if (!piv[k]) throw new Error(`rig.json: pivots.${k} is missing`);
     const blobs = {};
     for (const n of names) blobs[n] = new Blob([await invoke('avatar_layer', { name: n })], { type: 'image/png' });
@@ -632,6 +633,39 @@ async function loadArt() {
     rehair();
   } catch (e) { console.error(e); emit('?', '#ff9a9a'); }
 }
+// sprite mode: pre-rendered animation strips (one PNG per animation, frames side by side)
+async function loadSprites(rig, names) {
+  const [fw, fh] = rig.frame, k = (rig.height || 190)/(rig.figure || fh), px = k*devicePixelRatio*1.25, sheets = {};
+  for (const [name, a] of Object.entries(rig.anims || {})) {
+    if (!names.includes(name)) continue;
+    const blob = new Blob([await invoke('avatar_layer', { name })], { type: 'image/png' });
+    const w = Math.max(1, Math.round(fw*px)), h = Math.max(1, Math.round(fh*px));
+    sheets[name] = { ...a, w, h, bm: await createImageBitmap(blob, { resizeWidth: w*a.frames, resizeHeight: h, resizeQuality: 'high' }) };
+  }
+  if (!sheets.idle) throw new Error('sprite mode needs at least idle.png');
+  Object.assign(art, { rig, k, sheets, fw, fh, piv: { ground: rig.ground }, sprite: true, whole: true, ready: true, cur: 'idle', f: 0, prev: null, fade: 0 });
+}
+const SPRITE_OF = { walk: 'walk', run: 'walk', dash: 'walk', chase: 'walk', umbrella: 'walk', breeze: 'walk', kick: 'walk', snow: 'walk',
+  wave: 'wave', bow: 'wave', fan: 'fan', cool: 'fan', hum: 'fan', happy: 'happy', twirl: 'happy', tap: 'happy', eat: 'happy', sleep: 'sleep',
+  held: 'held', dizzy: 'held', jump: 'air', leap: 'air', fall: 'air' };
+function drawSprites(R, P, t) {
+  const A = art, S = A.sheets, dt = me.dt || 1/60;
+  let want = SPRITE_OF[me.state] || 'idle';
+  if (me.air && me.state !== 'held') want = 'air';
+  if (!S[want]) want = want === 'held' && S.air ? 'air' : 'idle';
+  if (want !== A.cur) { A.prev = { name: A.cur, f: A.f }; A.fade = 1; A.cur = want; A.f = 0; }
+  const a = S[A.cur], rate = A.cur === 'walk' ? clamp(Math.abs(me.mvx || 0)/70, .7, 2.6) : 1;
+  A.f = (A.f + dt*a.fps*rate) % a.frames;
+  A.fade = Math.max(0, A.fade - dt*7);
+  // gentle whole-body motion on top of the frames: lean, squash on landing/crouch, breathing
+  const squat = clamp((91 - P.hip)/91, 0, .6)*.12, breathe = 1 + Math.sin(t*2.1)*.004, g0 = A.rig.ground;
+  const M = R.scale(A.k).rotate(P.lean*.45*180/PI).scale(1 + squat*.4, (1 - squat)*breathe).translate(-g0[0], -g0[1]);
+  g.setTransform(base.multiply(M));
+  const blit = (sh, f, alpha) => { g.globalAlpha = alpha; g.drawImage(sh.bm, (f | 0)*sh.w, 0, sh.w, sh.h, 0, 0, A.fw, A.fh); };
+  if (A.fade > 0 && A.prev && S[A.prev.name]) blit(S[A.prev.name], A.prev.f, 1);
+  blit(a, A.f, A.fade > 0 ? 1 - A.fade : 1);
+  g.globalAlpha = 1; g.setTransform(base);
+}
 loadArt();
 const handDot = (x, y) => { if (!art.ready) ellipse(x, y, 2.9, 3.4, SKIN, 1, 0, SKIN_LINE); };
 
@@ -642,6 +676,7 @@ function drawArt(R, P, t) {
   const rotAbout = (M, p, a) => M.translate(p[0], p[1]).rotate(rad(a)).translate(-p[0], -p[1]);
   const ang = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
   // root frame in canvas pixels, feet on the ground pivot
+  if (A.sprite) return drawSprites(R, P, t);
   const root = R.scale(A.k).translate(-piv.ground[0], -piv.ground[1]);
   if (A.whole) {
     // one finished illustration: animate the whole figure (lean, sway, bob, breathing, squash)
