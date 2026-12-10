@@ -1,0 +1,6 @@
+name: skittabar
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - rust=1.100.1

@@ -1,0 +1,4 @@
+{"productName":"Skittabar","version":"0.1.0","identifier":"io.github.pylxyr.skittabar",
+"build":{"frontendDist":"../ui"},
+"app":{"withGlobalTauri":true,"windows":[{"label":"main","transparent":true,"decorations":false,"alwaysOnTop":true,"skipTaskbar":true,"resizable":false,"shadow":false,"focus":false}]},
+"bundle":{"active":true,"targets":["nsis"],"icon":["icons/icon.ico"]}}
