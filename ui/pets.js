@@ -100,7 +100,80 @@ const mouse = { x: -999, y: -999, down: false, right: false };
 const pets = [], bits = [];
 let lastInput = performance.now(), recent = [], grab = null, turn = 0;
 const floor = () => H - 92;
-const set = (p, state, secs) => { p.state = state; p.left = secs; };
+const set = (p, state, secs) => { p.state = state; p.left = p.dur = secs; };
+const rand = (a, b) => a + Math.random()*(b-a);
+const COLORS = ['#ff5d8f','#ffd23f','#6fe3ff','#9dff7a','#c79bff'];
+function burst(x, y, n = 40, power = 160) {
+  for (let i = 0; i < n; i++) { const a = rand(0, 7), v = rand(.2, 1)*power;
+    bits.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 40, color: COLORS[i % 5], t: rand(.6, 1.4) }); }
+}
+const rings = [], ball = { on: false, x: 0, y: 0, vx: 0, vy: 0, left: 20, spin: 0 };
+let combo = 0, star = null;
+// squash, stretch and tricks are transforms, so they also work on sprite packs
+function pose(p, t) {
+  const u = 1 - Math.max(0, p.left) / (p.dur || 1), s = p.state, air = Math.sin(u*Math.PI), w = Math.sin(t*10 + p.i);
+  let sx = 1, sy = 1 + Math.sin(t*3 + p.i)*.025, rot = 0, dy = 0;
+  if (s === 'walk' || s === 'breeze') { dy = -Math.abs(w)*5; rot = w*.07 + (s === 'breeze' ? .12*p.dir : 0); }
+  if (s === 'sleep') sy = 1 + Math.sin(t*1.4)*.06;
+  if (s === 'dance') { dy = -Math.abs(Math.sin(t*8))*18; rot = Math.sin(t*4)*.35; }
+  if (s === 'jump') { dy = -air*70; sy = 1 + Math.cos(u*Math.PI*2)*.18; }
+  if (s === 'flip') { dy = -air*80; rot = u*Math.PI*2*p.dir; }
+  if (s === 'spin') { sx = Math.cos(u*Math.PI*6); dy = -air*24; }
+  if (s === 'balloon') { dy = -air*65; rot = Math.sin(t*2)*.12; }
+  if (s === 'tap') { sy = .86; }
+  if (s === 'dizzy') rot = Math.sin(t*12)*.25;
+  if (s === 'held') rot = Math.max(-.7, Math.min(.7, -(p.vx || 0)/900));
+  p.squash = (p.squash || 0)*.9;
+  sy *= 1 - p.squash*Math.cos(t*22); if (s !== 'spin') sx /= sy;
+  return { sx, sy, rot, dy };
+}
+function drawPet(p, t) {
+  const q = pose(p, t), hype = recent.length > 18;
+  g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath();
+  g.ellipse(p.x+48, floor()+90, Math.max(8, 28 - (floor()-p.y-q.dy)/6), 4, 0, 0, 7); g.fill();
+  if (!p.sheets) {
+    const key = p.state + p.paw + Math.floor(t*15) + Math.sign(mouse.x - p.x - 48);
+    if (p.key !== key) {
+      p.cv ||= Object.assign(document.createElement('canvas'), { width: 48, height: 48 });
+      sprite(p, t); const c = p.cv.getContext('2d'); c.clearRect(0, 0, 48, 48); c.drawImage(off, 0, 0); p.key = key;
+    }
+  }
+  const ghosts = hype || p.state === 'fall' || p.state === 'flip' ? 2 : 0;
+  for (let k = ghosts; k >= 0; k--) {
+    g.save(); g.globalAlpha = k ? .22/k : 1;
+    g.translate(p.x + 48 - k*p.dir*12, p.y + q.dy + 90); g.scale(q.sx, q.sy); g.translate(0, -35); g.rotate(q.rot); g.translate(0, -55);
+    if (p.sheets) {
+      const img = p.sheets[p.state] || p.sheets.idle, size = img.height;
+      g.scale(p.dir, 1); g.drawImage(img, (Math.floor(t*12) % Math.max(1, Math.floor(img.width/size)))*size, 0, size, size, -48, 0, 96, 96);
+    } else { g.scale(p.dir*2, 2); g.drawImage(p.cv, -24, 0); }
+    g.restore();
+  }
+  if (p.state === 'balloon') {
+    const bx = p.x+48 + Math.sin(t*2)*8, by = p.y + q.dy - 4;
+    g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(bx, by+14); g.lineTo(p.x+66, p.y+q.dy+66); g.stroke();
+    g.fillStyle = COLORS[p.i % 5]; g.beginPath(); g.ellipse(bx, by, 13, 16, 0, 0, 7); g.fill();
+  }
+}
+function toys(dt, t, night) {
+  if (!ball.on && (ball.left -= dt) <= 0) Object.assign(ball, { on: true, left: 25, x: rand(100, W-100), y: 0, vx: rand(-200, 200), vy: 0 });
+  if (ball.on) {
+    ball.vy += 900*dt; ball.x += ball.vx*dt; ball.y += ball.vy*dt; ball.spin += ball.vx*dt/10;
+    if (ball.y > H-12) { ball.y = H-12; ball.vy *= -.7; ball.vx *= .98; }
+    if (ball.x < 10 || ball.x > W-10) { ball.vx *= -1; ball.x = Math.max(10, Math.min(W-10, ball.x)); }
+    for (const p of pets) if (!['held','sleep','fall'].includes(p.state) && Math.abs(p.x+48-ball.x) < 26 && ball.y > H-45) {
+      ball.vx = p.dir*rand(180, 380); ball.vy = -rand(220, 420); set(p, 'jump', .6); burst(ball.x, ball.y, 8, 80);
+    }
+    if (Math.hypot(mouse.x-ball.x, mouse.y-ball.y) < 18) { ball.vx = (ball.x-mouse.x)*25; ball.vy = -350; }
+    if ((ball.left -= dt) <= 0) { ball.on = false; ball.left = rand(30, 70); burst(ball.x, ball.y); }
+    g.save(); g.translate(ball.x, ball.y); g.rotate(ball.spin);
+    for (let k = 0; k < 6; k++) { g.fillStyle = k % 2 ? '#fff' : '#ff5d6c'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 11, k*1.047, (k+1)*1.047); g.fill(); }
+    g.restore();
+  }
+  if (night && !star && Math.random() < dt/8) star = { x: rand(0, W*.7), y: 5 };
+  if (star) { star.x += 700*dt; star.y += 120*dt; g.strokeStyle = '#fff7b0'; g.lineWidth = 2; g.beginPath(); g.moveTo(star.x, star.y); g.lineTo(star.x-60, star.y-10); g.stroke(); if (star.y > 60) star = null; }
+  for (let i = rings.length-1; i >= 0; i--) { const r = rings[i]; if ((r.a += dt*2.5) > 1) { rings.splice(i, 1); continue; }
+    g.strokeStyle = `rgba(255,255,255,${1-r.a})`; g.lineWidth = 3; g.beginPath(); g.arc(r.x, r.y, r.a*40, 0, 7); g.stroke(); }
+}
 const emit = (p, ch, color, n = 1) => { for (let i = 0; i < n; i++) bits.push({ x: p.x + 30 + Math.random()*36, y: p.y + 10 + Math.random()*20, ch, color, t: 1.4 }); };
 function spawn() {
   let n;
@@ -142,13 +215,15 @@ window.__TAURI__.event.listen('tick', ({ payload: m }) => {
     if (now - lastInput > 60000) pets.forEach(p => { set(p, 'wave', 2); emit(p, '!', '#ffd23f'); });
     lastInput = now;
   }
+  if (press && m.y > 0) rings.push({ x: m.x, y: m.y, a: 0 });
   const p = hit();
+  if (grab) grab.p.vx = (grab.p.vx || 0)*.7 + (m.x - grab.p.x - grab.dx)*18;
   if (press && p) grab = { p, x: m.x, y: m.y, dx: m.x - p.x, dy: m.y - p.y, moved: false };
   if (grab) {
     if (Math.hypot(m.x - grab.x, m.y - grab.y) > 8) grab.moved = true;
     if (grab.moved) { set(grab.p, 'held', 9); grab.p.x = m.x - grab.dx; grab.p.y = Math.min(floor(), m.y - grab.dy); }
     if (release) {
-      if (grab.moved) { set(grab.p, 'fall', 9); grab.p.vy = 0; grab.p.high = floor() - grab.p.y > 50; }
+      if (grab.moved) { set(grab.p, 'fall', 9); grab.p.vy = Math.max(-500, Math.min(0, (grab.p.vx || 0) && -150)); grab.p.high = floor() - grab.p.y > 50; }
       else { save.love[grab.p.i] = (save.love[grab.p.i] || 0) + 1; set(grab.p, 'happy', 2); emit(grab.p, '♥', '#ff5d8f', 4); }
       grab = null;
     }
@@ -157,17 +232,17 @@ window.__TAURI__.event.listen('tick', ({ payload: m }) => {
   if (m.taps) {
     const before = unlocked();
     save.taps += m.taps;
+    const was = combo; combo = recent.length > m.taps ? combo + m.taps : m.taps;
+    if (Math.floor(combo/100) > Math.floor(was/100)) for (let i = 0; i < 4; i++) burst(rand(100, W-100), rand(30, 90), 60, 220);
     for (let i = 0; i < m.taps; i++) recent.push(now);
     const free = pets.filter(q => !['held','fall','eat','happy','dizzy','tea','umbrella','breeze','read'].includes(q.state));
     if (free.length) { const q = free[turn++ % free.length]; set(q, 'tap', .35); q.paw *= -1; if (recent.length > 18) emit(q, '✦', '#ffb300'); }
-    if (unlocked() > before) { spawn(); pets.forEach(q => { set(q, 'dance', 4); emit(q, '✦', '#ffe566', 5); }); }
+    if (unlocked() > before) { spawn(); pets.forEach(q => { burst(q.x+48, q.y+20); set(q, 'dance', 4); emit(q, '✦', '#ffe566', 5); }); }
   }
 });
 
 let last = performance.now();
 function frame(now) {
-  // 30 fps is plenty for pixel art and halves drawing work
-  if (now - last < 32) return requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - last) / 1000), t = now / 1000; last = now;
   recent = recent.filter(x => now - x < 3000);
   const idle = (now - lastInput) / 1000, hour = new Date().getHours(), night = hour >= 22 || hour < 6;
@@ -184,32 +259,33 @@ function frame(now) {
   for (const p of pets) {
     p.left -= dt;
     if (p.state === 'fall') {
-      p.vy += 900*dt; p.y += p.vy*dt;
-      if (p.y >= floor()) { p.y = floor(); p.vy = 0; set(p, p.high ? 'dizzy' : 'idle', p.high ? 2.5 : 1); p.high = false; }
+      p.vy += 900*dt; p.y += p.vy*dt; p.x += (p.vx || 0)*dt;
+      if (p.x < 0 || p.x > W-96) { p.vx *= -.8; p.x = Math.max(0, Math.min(W-96, p.x)); }
+      if (p.y >= floor() && p.vy > 260) { p.y = floor(); p.vy *= -.4; p.vx = (p.vx || 0)*.6; p.squash = .35; burst(p.x+48, floor()+86, 10, 90); }
+      else if (p.y >= floor()) { p.y = floor(); p.vy = p.vx = 0; p.squash = .25; set(p, p.high ? 'dizzy' : 'idle', p.high ? 2.5 : 1); p.high = false; }
     } else if (p.state !== 'held') {
       p.y = floor();
       if (['walk','breeze','umbrella'].includes(p.state)) { p.x += p.dir*(p.state === 'breeze' ? 55 : 30)*dt; if (p.x < 0 || p.x > W-96) { p.dir *= -1; p.x = Math.max(0, Math.min(W-96, p.x)); } }
       if (idle > (night ? 25 : 60)) { if (p.state !== 'sleep') set(p, 'sleep', 5); else p.left = 5; if (Math.random() < dt*.7) emit(p, 'z', '#8fb8ff'); }
       else if (p.left <= 0) {
-        const next = act && Math.random() < .5 ? act : ['idle','walk','walk','sit','wave','dance','tea','read','breeze'][Math.random()*9 | 0];
-        set(p, next, 2 + Math.random()*4); if (Math.random() < .5) p.dir *= -1;
+        const next = act && Math.random() < .5 ? act : ['idle','walk','walk','sit','wave','dance','tea','read','breeze','jump','flip','spin','balloon'][Math.random()*13 | 0];
+        set(p, next, { jump: .8, flip: .9, spin: 1.2, balloon: 6 }[next] || 2 + Math.random()*4); if (Math.random() < .5) p.dir *= -1;
         if (next === 'dance') emit(p, '♪', '#b48cff', 3);
         if (pets.some(q => q !== p && Math.abs(q.x - p.x) < 70)) emit(p, '♥', '#ff9ab8');
       }
     }
-    g.save(); g.translate(p.x + 48, p.y);
-    if (p.sheets) {
-      const img = p.sheets[p.state] || p.sheets.idle, size = img.height;
-      const k = Math.floor(t*8) % Math.max(1, Math.floor(img.width / size));
-      g.scale(p.dir, 1); g.drawImage(img, k*size, 0, size, size, -48, 0, 96, 96);
-    } else { sprite(p, t); g.scale(p.dir*2, 2); g.drawImage(off, -24, 0); }
-    g.restore();
+    drawPet(p, t);
   }
   const text = (s, x, y, c, size = 14) => { g.font = `bold ${size}px system-ui`; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#2b1d2e'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
   for (let i = bits.length - 1; i >= 0; i--) {
-    const b = bits[i]; b.t -= dt; b.y -= 30*dt;
-    if (b.t <= 0) bits.splice(i, 1); else text(b.ch, b.x, b.y, b.color, 16);
+    const b = bits[i]; b.t -= dt;
+    if (b.vx === undefined) b.y -= 30*dt; else { b.vy += 220*dt; b.x += b.vx*dt; b.y += b.vy*dt; }
+    if (b.t <= 0) bits.splice(i, 1);
+    else if (b.ch) text(b.ch, b.x, b.y, b.color, 16);
+    else { g.fillStyle = b.color; g.fillRect(b.x, b.y, 3, 3); }
   }
+  toys(dt, t, night);
+  if (recent.length > 18) text(`${combo} COMBO`, W-110, 30, COLORS[combo % 5], 22);
   const h = hit();
   if (h) {
     const n = pets.filter(q => !q.sheets).length, left = n < BASE ? ` · next friend in ${Math.max(0, nextAt(n) - save.taps)} taps` : '';

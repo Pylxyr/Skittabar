@@ -62,7 +62,7 @@ fn main() {
                 if let (Ok(o), Ok(s)) = (w.outer_position(), w.scale_factor()) {
                     let _ = w.emit("tick", Tick { taps, x: (p.x - o.x) as f64 / s, y: (p.y - o.y) as f64 / s, down: held[1], right: held[2] });
                 }
-                thread::sleep(Duration::from_millis(30));
+                thread::sleep(Duration::from_millis(15));
             }
         });
         Ok(())
