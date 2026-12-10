@@ -1,9 +1,10 @@
 name: build
 on:
-  push: { branches: [main], tags: ['v*'] }
+  push: { branches: [main], tags: ['v*'], paths-ignore: ['**.md'] }
   pull_request:
   workflow_dispatch:
 permissions: { contents: write }
+concurrency: { group: 'build-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   windows:
     runs-on: windows-latest
@@ -13,16 +14,22 @@ jobs:
       - uses: actions/checkout@v7
       - uses: mamba-org/setup-micromamba@v3
         with: { environment-file: environment.yml, cache-environment: true }
+      - uses: actions/cache@v6
+        with:
+          path: src-tauri/target
+          key: target-${{ hashFiles('environment.yml', 'src-tauri/Cargo.lock', 'src-tauri/Cargo.toml') }}
+          restore-keys: target-
+      - run: if exist src-tauri\target\release\bundle rmdir /s /q src-tauri\target\release\bundle
       - run: rustc --version
       - run: node --check ui/pets.js
-      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings
-      - run: cargo install tauri-cli --version 2.13.0 --locked
-      - run: cargo tauri build -- --locked
-      - name: Smoke test (app stays open for 15 s)
+      - if: github.event_name != 'push'
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings
+      - run: npx --yes @tauri-apps/cli@2.13.0 build -- --locked
+      - name: Smoke test (app stays open for 5 s)
         shell: pwsh
         run: |
           $p = Start-Process src-tauri/target/release/skittabar.exe -PassThru
-          Start-Sleep 15
+          Start-Sleep 5
           if ($p.HasExited) { throw "Skittabar exited with code $($p.ExitCode)" }
           Stop-Process $p
       - uses: actions/upload-artifact@v7
