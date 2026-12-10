@@ -1,2 +1,7 @@
 src-tauri/target/
 src-tauri/gen/
+# private character art: keep it in %APPDATA%, never in the repo
+avatar/
+*.psd
+*.clip
+*.kra

@@ -1,0 +1,78 @@
+{
+ "height": 175,
+ "debug": true,
+ "pivots": {
+  "ground": [
+   300,
+   980
+  ],
+  "hip": [
+   300,
+   560
+  ],
+  "neck": [
+   300,
+   330
+  ],
+  "shoulder_back": [
+   245,
+   350
+  ],
+  "elbow_back": [
+   235,
+   470
+  ],
+  "hand_back": [
+   230,
+   580
+  ],
+  "shoulder_front": [
+   355,
+   350
+  ],
+  "elbow_front": [
+   365,
+   470
+  ],
+  "hand_front": [
+   370,
+   580
+  ],
+  "hip_back": [
+   270,
+   560
+  ],
+  "knee_back": [
+   270,
+   770
+  ],
+  "foot_back": [
+   270,
+   970
+  ],
+  "hip_front": [
+   330,
+   560
+  ],
+  "knee_front": [
+   330,
+   770
+  ],
+  "foot_front": [
+   330,
+   970
+  ],
+  "tail": [
+   250,
+   90
+  ],
+  "lock_left": [
+   215,
+   180
+  ],
+  "lock_right": [
+   385,
+   180
+  ]
+ }
+}
