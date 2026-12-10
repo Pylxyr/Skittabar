@@ -13,3 +13,5 @@ windows-sys = { version = "0.101", features = ["Win32_Foundation","Win32_UI_Inpu
 strip = true
 lto = true
 opt-level = "s"
+codegen-units = 1
+panic = "abort"

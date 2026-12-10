@@ -166,6 +166,8 @@ window.__TAURI__.event.listen('tick', ({ payload: m }) => {
 
 let last = performance.now();
 function frame(now) {
+  // 30 fps is plenty for pixel art and halves drawing work
+  if (now - last < 32) return requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - last) / 1000), t = now / 1000; last = now;
   recent = recent.filter(x => now - x < 3000);
   const idle = (now - lastInput) / 1000, hour = new Date().getHours(), night = hour >= 22 || hour < 6;
