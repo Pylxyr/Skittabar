@@ -281,13 +281,15 @@ function decide() {
   if (ball.on && Math.random() < .35) return set('chase', 4);
   if ((screens[0] || screens[1]) && Math.random() < .05) return startHop(screens[1] && (!screens[0] || Math.random() < .5) ? 1 : -1);
   const act = WEATHER[sky.type].act;
-  const next = act && Math.random() < .45 ? act : pick(MOODS);
+  const moods = art.whole ? MOODS.filter(([k]) => !PROPPED.has(k)) : MOODS;
+  const next = act && Math.random() < .45 && !(art.whole && PROPPED.has(act)) ? act : pick(moods);
   set(next, DUR[next] ? DUR[next]() : rand(2, 5));
   me.kicked = me.thrown = false;
   if (Math.random() < .45 && !['fan', 'twirl'].includes(next)) face(-me.dir);
   if (next === 'wave' || next === 'happy') emit('♥', '#ff8fb1');
   if (next === 'hopup') set('crouch', .2), me.state = 'hopup';
 }
+const PROPPED = new Set(['tea', 'read', 'eat', 'cool', 'umbrella', 'fan']);
 const MOODS = [['idle', 3], ['walk', 4], ['sit', 1.2], ['wave', .6], ['bow', .7], ['fan', .8], ['twirl', .7], ['stretch', .5],
   ['tea', .6], ['read', .6], ['snow', .7], ['hopup', .7], ['look', .8], ['cool', .6], ['hum', .7], ['eat', .3]];
 const DUR = { idle: () => rand(2, 5), walk: () => rand(3, 7), sit: () => rand(5, 10), wave: () => 1.8, bow: () => 2.2, fan: () => 4.5,
@@ -609,7 +611,7 @@ async function loadArt() {
     for (const n of names) art.layers[n] = { bm: await createImageBitmap(blobs[n], { resizeWidth: Math.max(1, Math.round(w*px)), resizeHeight: Math.max(1, Math.round(h*px)), resizeQuality: 'high' }), w, h };
     const P = (k, d) => piv[k] || d;
     const len = (a, b) => a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0;
-    Object.assign(art, { piv, debug: !!rig.debug, P, ready: true,
+    Object.assign(art, { piv, debug: !!rig.debug, P, ready: true, whole: rig.mode === 'whole' || !names.some(n => n.startsWith('arm_') || n.startsWith('leg_')),
       u: (piv.ground[1] - piv.hip[1])/76,                                   // canvas px per rig unit, legs
       arm: (len(P('shoulder_front'), P('elbow_front')) + len(P('elbow_front'), P('hand_front'))) || 43*(piv.ground[1] - piv.hip[1])/76,
       leg: (len(P('hip_front'), P('knee_front')) + len(P('knee_front'), P('foot_front'))) || (piv.ground[1] - piv.hip[1]) });
@@ -627,6 +629,16 @@ function drawArt(R, P, t) {
   const ang = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
   // root frame in canvas pixels, feet on the ground pivot
   const root = R.scale(A.k).translate(-piv.ground[0], -piv.ground[1]);
+  if (A.whole) {
+    // one finished illustration: animate the whole figure (lean, sway, bob, breathing, squash)
+    const sway = ['walk', 'run', 'dash', 'chase', 'umbrella'].includes(me.state) ? Math.sin(me.ph)*.035 : Math.sin(t*1.1)*.012;
+    const squat = clamp((76 - P.hip)/76, 0, .6)*.12, breathe = 1 + Math.sin(t*2.1)*.006;
+    const M = root.translate(...piv.ground).rotate(rad(P.lean*.45 + sway + P.head*.15)).scale(1 + squat*.4, (1 - squat)*breathe).translate(-piv.ground[0], -piv.ground[1]);
+    layer('body', M);
+    if (A.debug) { use(root); g.fillStyle = '#ff3b5c'; for (const k in piv) { g.beginPath(); g.arc(piv[k][0], piv[k][1], 3/A.k, 0, TAU); g.fill(); } }
+    g.setTransform(base);
+    return;
+  }
   const drop = [P.hx*u, (76 - P.hip)*u];
   const TF = rotAbout(root.translate(...drop), piv.hip, P.lean), HF = rotAbout(TF, piv.neck, P.head);
   // a two-bone limb: upper and lower layers rotated to match the IK solution
@@ -728,7 +740,8 @@ function weather(type) {
   sky.type = type || kinds[Math.random()*kinds.length | 0]; sky.left = 45;
   const { act, n } = WEATHER[sky.type];
   sky.drops = Array.from({ length: Math.round(n*W/1920) }, () => ({ x: Math.random()*W, y: Math.random()*H, v: .6 + Math.random(), r: Math.random()*TAU }));
-  if (act && !me.air && me.state !== 'held' && me.state !== 'dash') set(act, DUR[act] ? DUR[act]() : 8);
+  const a = art.whole && PROPPED.has(act) ? 'walk' : act;
+  if (a && !me.air && me.state !== 'held' && me.state !== 'dash') set(a, DUR[a] ? DUR[a]() : 8);
 }
 function drawSky(dt, t) {
   const type = sky.type;
@@ -787,7 +800,7 @@ listen('tick', ({ payload: m }) => {
       grab = null;
     }
   }
-  if (feed && over && !me.air) { set('eat', 4.2); save.love++; emit('♪', '#ffb86b'); }
+  if (feed && over && !me.air) { set(art.whole ? 'happy' : 'eat', art.whole ? 1.8 : 4.2); save.love++; emit('♪', '#ffb86b'); }
   if (m.taps) {
     save.taps += m.taps;
     const was = combo; combo = recent.length > m.taps ? combo + m.taps : m.taps;

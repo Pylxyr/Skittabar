@@ -26,4 +26,6 @@ this repo or the installer, so fan art stays on your PC.
 - `rig.json`: pivot points in canvas pixels, plus `height` (on-screen height in px, default 175). Copy
   [`docs/avatar-rig.example.json`](docs/avatar-rig.example.json) and move the points onto your art. `ground`, `hip` and `neck` are
   required. Arms use `shoulder_*`, `elbow_*` and `hand_*`. Legs use `hip_*`, `knee_*` and `foot_*`. Hair uses `tail`, `lock_left` and `lock_right`.
+- Only have one finished picture? Cut it out to a transparent `body.png` and use `"mode": "whole"` with just the `ground`, `hip`
+  and `neck` pivots. She then moves as one piece (lean, sway, bob, breathing, squash, jumps, twirls, screen hops), and prop-based actions are skipped.
 - Set `"debug": true` to see the pivots as red dots while you line them up, then set it back to false.
